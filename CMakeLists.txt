@@ -55,6 +55,12 @@ FetchContent_Declare(
 )
 set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(benchmark)
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(benchmark PRIVATE 
+        -Wno-invalid-offsetof 
+        -Wno-switch
+    )
+endif()
 
 add_library(notification_lib STATIC
     src/notification.cpp

@@ -2,13 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <mutex>
+#include <shared_mutex>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include <array>
 
 #include "itmo_notification/due_notification.hpp"
 #include "itmo_notification/notification.hpp"
@@ -40,13 +41,22 @@ public:
     std::vector<DueNotification> due(std::int64_t now, std::size_t limit) const;
 
 private:
-    std::set<Notification> pendings_;
-    std::unordered_map<
-        std::string,
-        std::ranges::iterator_t<decltype(pendings_)>
-    > notifications_;
+    static constexpr size_t SHARD_AMOUNT = 16;
 
-    mutable std::mutex mu_;
+    struct alignas(64) Shard {
+        std::set<Notification> pendings;
+        std::unordered_map<
+            std::string,
+            std::ranges::iterator_t<decltype(pendings)>
+        > notifications;
+        mutable std::shared_mutex mu;
+    };
+
+    Shard& GetShard(std::string_view id) noexcept;
+
+    const Shard& GetShard(std::string_view id) const noexcept;
+
+    std::array<Shard, 16> shards_;
 };
 
 }  // namespace itmo_notification
