@@ -77,8 +77,9 @@ bool NotificationService::cancel(std::string_view id) {
         }
         shard.pendings.erase(it->second);
         shard.notifications.erase(it);
-        return true;
     }
+
+    return true;
 }
 
 bool NotificationService::markSent(std::string_view id) {
@@ -103,35 +104,37 @@ std::vector<DueNotification> NotificationService::due(std::int64_t now,
     std::vector<DueNotification> result;
     result.reserve(limit);
 
-    std::array<std::shared_lock<std::shared_mutex>, SHARD_AMOUNT> lks;
-    for (size_t i = 0; i < SHARD_AMOUNT; ++i) {
-        lks[i] = std::shared_lock<std::shared_mutex>(shards_[i].mu);
-    }
-
-    struct HeapItem {
-        std::ranges::iterator_t<decltype(std::declval<Shard>().pendings)> it;
-        size_t idx;
-
-        bool operator>(const HeapItem& other) const noexcept {
-            return *other.it < *it;
+    {
+        std::array<std::shared_lock<std::shared_mutex>, SHARD_AMOUNT> lks;
+        for (size_t i = 0; i < SHARD_AMOUNT; ++i) {
+            lks[i] = std::shared_lock<std::shared_mutex>(shards_[i].mu);
         }
-    };
-
-    std::priority_queue<HeapItem, std::vector<HeapItem>, std::greater<HeapItem>> q;
-    for (size_t i = 0; i < SHARD_AMOUNT; ++i) {
-        auto it = shards_[i].pendings.begin();
-        if (it != shards_[i].pendings.end() && it->send_at <= now) {
-            q.push(HeapItem{it, i});
+    
+        struct HeapItem {
+            std::ranges::iterator_t<decltype(std::declval<Shard>().pendings)> it;
+            size_t idx;
+        
+            bool operator>(const HeapItem& other) const noexcept {
+                return *other.it < *it;
+            }
+        };
+    
+        std::priority_queue<HeapItem, std::vector<HeapItem>, std::greater<HeapItem>> q;
+        for (size_t i = 0; i < SHARD_AMOUNT; ++i) {
+            auto it = shards_[i].pendings.begin();
+            if (it != shards_[i].pendings.end() && it->send_at <= now) {
+                q.push(HeapItem{it, i});
+            }
         }
-    }
-
-    while (result.size() < limit && !q.empty()) {
-        auto [it, idx] = q.top();
-        q.pop();
-        result.push_back(toDue(*it));
-        ++it;
-        if (it != shards_[idx].pendings.end() && it->send_at <= now) {
-            q.push(HeapItem{it, idx});
+    
+        while (result.size() < limit && !q.empty()) {
+            auto [it, idx] = q.top();
+            q.pop();
+            result.push_back(toDue(*it));
+            ++it;
+            if (it != shards_[idx].pendings.end() && it->send_at <= now) {
+                q.push(HeapItem{it, idx});
+            }
         }
     }
 
