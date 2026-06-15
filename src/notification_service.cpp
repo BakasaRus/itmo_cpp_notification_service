@@ -28,12 +28,12 @@ NotificationService::NotificationService()  = default;
 NotificationService::~NotificationService() = default;
 
 NotificationService::Shard& NotificationService::GetShard(std::string_view id) noexcept {
-    size_t idx = std::hash<std::string_view>{}(id) & (SHARD_AMOUNT - 1);
+    size_t idx = IdHash{}(id) & (SHARD_AMOUNT - 1);
     return shards_[idx];
 }
 
 const NotificationService::Shard& NotificationService::GetShard(std::string_view id) const noexcept {
-    size_t idx = std::hash<std::string_view>{}(id) & (SHARD_AMOUNT - 1);
+    size_t idx = IdHash{}(id) & (SHARD_AMOUNT - 1);
     return shards_[idx];
 }
 
@@ -61,10 +61,9 @@ void NotificationService::add(Notification notification) {
 
 bool NotificationService::cancel(std::string_view id) {
     auto& shard = GetShard(id);
-    const auto key = std::string(id);
     {
         std::shared_lock<std::shared_mutex> lk(shard.mu);
-        auto it = shard.notifications.find(key);
+        auto it = shard.notifications.find(id);
         if (it == shard.notifications.end()) {
             return false;
         }
@@ -72,7 +71,7 @@ bool NotificationService::cancel(std::string_view id) {
 
     {
         std::unique_lock<std::shared_mutex> lk(shard.mu);
-        auto it = shard.notifications.find(key);
+        auto it = shard.notifications.find(id);
         if (it == shard.notifications.end()) {
             return false;
         }
@@ -89,7 +88,7 @@ bool NotificationService::markSent(std::string_view id) {
 std::optional<Notification> NotificationService::get(std::string_view id) const {
     const auto& shard = GetShard(id);
     std::shared_lock<std::shared_mutex> lk(shard.mu);
-    auto it = shard.notifications.find(std::string(id));
+    auto it = shard.notifications.find(id);
     if (it == shard.notifications.end()) {
         return std::nullopt;
     }

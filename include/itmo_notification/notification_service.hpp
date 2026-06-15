@@ -41,13 +41,25 @@ public:
     std::vector<DueNotification> due(std::int64_t now, std::size_t limit) const;
 
 private:
-    static constexpr size_t SHARD_AMOUNT = 16;
+    struct IdHash {
+        using is_transparent = void;
 
+        size_t operator()(const std::string& id) const noexcept {
+            return std::hash<std::string>{}(id);
+        }
+
+        size_t operator()(std::string_view id) const noexcept {
+            return std::hash<std::string_view>{}(id);
+        }
+    };
+
+    static constexpr size_t SHARD_AMOUNT = 16;
     struct alignas(64) Shard {
         std::set<Notification> pendings;
         std::unordered_map<
             std::string,
-            std::ranges::iterator_t<decltype(pendings)>
+            std::ranges::iterator_t<decltype(pendings)>,
+            IdHash, std::equal_to<>
         > notifications;
         mutable std::shared_mutex mu;
     };
