@@ -88,6 +88,7 @@ bool NotificationService::markSent(std::string_view id) {
 
 std::optional<Notification> NotificationService::get(std::string_view id) const {
     const auto& shard = GetShard(id);
+    std::shared_lock<std::shared_mutex> lk(shard.mu);
     auto it = shard.notifications.find(std::string(id));
     if (it == shard.notifications.end()) {
         return std::nullopt;
